@@ -29,7 +29,8 @@ export function getPath(node: RuleNode): string {
 }
 
 export function countDescendants(node: RuleNode): number {
-  return node.children.reduce((sum, child) => sum + 1 + countDescendants(child), 0);
+  return node.children.reduce((sum, child) => sum + 1 + countDescendants(child), 0)
+    + (node.extraDescendants ?? 0);
 }
 
 // ─── STRUCTURAL RULE — subtree deletion safety ─────────────────────────────────
@@ -70,15 +71,20 @@ function scanNodeInto(node: RuleNode, issues: Issue[]): void {
   if (node.locked) return;
 
   // Nodes with prototype reactions may be invisible hotspots (e.g. a hidden
-  // frame used as a tap target). Flagging them would silently break flows.
-  if (node.reactions.length > 0) return;
-
-  // Nodes with export settings are intentionally authored for export — even if
-  // hidden, the designer chose to configure them and we must not touch them.
-  if (node.exportSettings.length > 0) return;
-
-  // Nodes with annotations are intentional design notes or spec markers.
-  if (node.annotations.length > 0) return;
+  // frame used as a tap target), nodes with export settings were authored for
+  // export, and annotated nodes are spec markers. The NODE ITSELF is never
+  // flagged — but its children are still scanned. Stopping here would hide the
+  // whole subtree of every tappable card/button from a parent-level run.
+  if (
+    node.reactions.length > 0 ||
+    node.exportSettings.length > 0 ||
+    node.annotations.length > 0
+  ) {
+    if (!SKIP_TYPES.has(node.type)) {
+      for (const child of node.children) scanNodeInto(child, issues);
+    }
+    return;
+  }
 
   // ── Invisible by toggle (CASCADING) ───────────────────────────────────────
   // Checked BEFORE SKIP_TYPES so that hidden instances are caught. The

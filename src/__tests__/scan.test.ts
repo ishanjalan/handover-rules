@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { scanStructure, detectName, findDuplicateSiblings } from '../scan.ts';
+import { scanStructure, detectName, findDuplicateSiblings, countDescendants } from '../scan.ts';
 import { ruleNode, withParent, fill, saReaction } from './factories.ts';
 import type { RuleNode } from '../node.ts';
 
@@ -26,6 +26,30 @@ describe('scanStructure — hidden-layer', () => {
   test('skips node with reactions', () => {
     const n = ruleNode({ id: 'n', visible: false, reactions: [{ trigger: { type: 'ON_CLICK' } }] });
     expect(scanStructure(n)).toHaveLength(0);
+  });
+});
+
+describe('scanStructure — pinned parents still expose their subtree', () => {
+  const junk = () => ruleNode({ id: 'junk', visible: false });
+
+  test('reactions on a parent: parent not flagged, hidden child still found', () => {
+    const p = ruleNode({ id: 'p', reactions: [{ trigger: { type: 'ON_CLICK' } }], children: [junk()] });
+    expect(scanStructure(p).map(i => i.id)).toEqual(['junk']);
+  });
+
+  test('exportSettings on a parent: child still scanned', () => {
+    const p = ruleNode({ id: 'p', exportSettings: [{ format: 'PNG' }] as never, children: [junk()] });
+    expect(scanStructure(p).map(i => i.id)).toEqual(['junk']);
+  });
+
+  test('annotations on a parent: child still scanned', () => {
+    const p = ruleNode({ id: 'p', annotations: [{ label: 'spec' }] as never, children: [junk()] });
+    expect(scanStructure(p).map(i => i.id)).toEqual(['junk']);
+  });
+
+  test('locked parent still hides its subtree', () => {
+    const p = ruleNode({ id: 'p', locked: true, children: [junk()] });
+    expect(scanStructure(p)).toHaveLength(0);
   });
 });
 
@@ -272,5 +296,15 @@ describe('scanStructure — default PASS_THROUGH groups', () => {
     const group = ruleNode({ id: 'g', type: 'GROUP', blendMode: 'MULTIPLY', children: [child] });
     child.parent = group;
     expect(scanStructure(group).map((i) => i.type)).not.toContain('single-child-group');
+  });
+});
+
+describe('countDescendants — extraDescendants', () => {
+  test('adds layers the adapter did not materialise', () => {
+    const inst = ruleNode({ id: 'i', type: 'INSTANCE', children: [], extraDescendants: 40 });
+    const hidden = ruleNode({ id: 'h', visible: false, children: [inst] });
+    expect(countDescendants(inst)).toBe(40);
+    expect(countDescendants(hidden)).toBe(41);
+    expect(scanStructure(hidden)[0].layersFreed).toBe(42);
   });
 });

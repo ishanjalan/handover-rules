@@ -75,6 +75,10 @@ export interface RuleNode {
   // relationships (adapters wire these)
   parent: RuleNode | null;
   children: RuleNode[];
+  // Layers that exist below this node but are deliberately not materialised in
+  // `children` (e.g. instance internals in the Figma plugin). Only used to keep
+  // "layers freed" counts honest; may be a lazy getter. Absent ⇒ 0.
+  extraDescendants?: number;
 }
 
 export type IssueType =
